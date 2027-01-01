@@ -1,195 +1,115 @@
-<div align="center">
-
 # 智能鱼缸喂食与照明控制系统
 
-**基于 STM32F103C8T6 的定时喂食 · 照明补光 · 水位监测 · OLED 菜单**
-
 [![MCU](https://img.shields.io/badge/MCU-STM32F103C8T6-03234B?style=flat-square)](https://www.st.com/en/microcontrollers-microprocessors/stm32f103c8.html)
-[![Framework](https://img.shields.io/badge/Framework-STM32%20HAL-0091FF?style=flat-square)](https://github.com/STMicroelectronics/stm32f1xx-hal-driver)
+[![Framework](https://img.shields.io/badge/Framework-STM32%20HAL-0091FF?style=flat-square)](smart_system/Drivers/)
 [![IDE](https://img.shields.io/badge/IDE-Keil%20MDK%205-00A3A3?style=flat-square)](smart_system/MDK-ARM/smart_fisher.uvprojx)
 [![Language](https://img.shields.io/badge/Language-C-A8B9CC?style=flat-square&logo=c)](smart_system/User/)
 [![License](https://img.shields.io/badge/License-MIT-4CAF50?style=flat-square)](LICENSE)
 
-</div>
+这是一套基于 STM32F103C8T6 的鱼缸控制器。DS1302 提供时间，SG90 舵机按计划投喂，鱼缸灯和植物补光灯分别定时开关。通过 OLED 和五个按键即可查看水位、调整计划或手动投喂。
 
----
-
-电子技术课程设计项目。以 STM32F103C8T6 为主控，通过 DS1302 实时时钟实现每日多时点自动投喂，配合两路照明时段控制、水位四档检测与五键 OLED 菜单，参数掉电保存于片内 Flash。
-
-仓库包含完整 STM32 固件、Keil 工程、CubeMX 配置、原理图、PCB 设计与 Gerber 生产文件。
+[硬件资料](#硬件资料) · [快速开始](#快速开始) · [日常操作](#日常操作) · [接线与标定](#接线与标定) · [固件结构](#固件结构)
 
 <p align="center">
-  <img src="docs/images/pcb-3d-top.png" alt="鱼缸喂食控制系统 PCB 顶层 3D 预览" width="620">
+  <a href="PCB图片/3D顶层.png"><img src="PCB图片/3D顶层.png" alt="PCB 顶层 3D 预览，展示主控插座、按键、指示灯和 OLED 接口" width="840"></a>
   <br>
-  <sub>PCB 顶层 3D 预览 · <a href="PCB/3D%E9%A1%B6%E5%B1%82.png">查看原始截图</a></sub>
+  <sub>PCB 顶层 3D 预览 · 点击图片查看原图</sub>
 </p>
 
-## 目录
+## 硬件资料
 
-- [功能特性](#功能特性)
-- [快速开始](#快速开始)
-- [默认参数](#默认参数)
-- [按键操作](#按键操作)
-- [引脚速查](#引脚速查)
-- [目录结构](#目录结构)
-- [应用模块](#应用模块)
-- [文档](#文档)
-- [已知限制](#已知限制)
-- [许可证与致谢](#许可证与致谢)
-
-## 功能特性
-
-| 功能 | 实现说明 |
-| :--- | :--- |
-| **实时时钟** | DS1302 提供日期、星期与时间；停振或时间无效时，尝试用固件编译时间初始化 |
-| **自动喂食** | 每天可设 1～3 个喂食时点，每次执行 1～5 次舵机摆动 |
-| **手动喂食** | 主界面短按 `K1`，按当前摆动次数立即执行一次 |
-| **鱼缸照明** | TIM3 PWM 输出，按时间段开关，开启时默认占空比 90% |
-| **植物补光** | 独立 GPIO 控制补光灯，按时间段开关 |
-| **水位检测** | ADC 采样 + 平滑滤波，四档状态判断，红／黄／绿指示，OLED 显示相对百分比 |
-| **参数设置** | 五按键三页菜单，支持字段选择与加减长按连发 |
-| **掉电保存** | 退出设置菜单时写入片内 Flash，上电校验并加载 |
-
-照明时段支持跨午夜（例如 `22:00 → 06:00`）；起止时间相同表示全天关闭。
-
-> [!NOTE]
-> 补光灯当前按时间段控制。基于光敏传感器的闭环调光属于早期规划，尚未实现，方案见 [plant-lighting-plan.md](plant-lighting-plan.md)。
+| 用途 | 文件 |
+| --- | --- |
+| 查看元件布局 | [顶层 3D](PCB图片/3D顶层.png) · [底层 3D](PCB图片/3D底层.png) |
+| 核对走线 | [顶层布线](PCB图片/顶层.png) · [底层布线](PCB图片/底层.png) |
+| 核对电路与接口 | [电路原理图 PDF](PCB原理图_SCH_Schematic2_1_2026-04-20.pdf) |
+| 修改设计或制板 | [嘉立创 EDA 工程和 Gerber 压缩包](PCB工程文件和制版文件/) |
 
 ## 快速开始
 
-### 环境要求
+工程使用 Keil MDK 5 和 ARM Compiler 5.06 update 7（build 960）。器件包为 `Keil.STM32F1xx_DFP.2.4.1`，CMSIS CORE 组件来自 `ARM.CMSIS.4.5.0`。如 Keil 提示缺少组件，可通过 Pack Installer 安装对应版本。
 
-| 项目 | 版本 / 说明 |
-| :--- | :--- |
-| IDE | Keil MDK 5 |
-| 编译器 | ARM Compiler 5.06 update 7 |
-| 器件支持包 | `Keil.STM32F1xx_DFP.2.4.1` |
-| 下载器 | ST-Link（SWD） |
+1. 按[引脚表](#接线与标定)接线。SG90 使用能满足负载电流的 5 V 电源，与主控共地。首次调试先让料仓保持空置。
+2. 打开 [`smart_fisher.uvprojx`](smart_system/MDK-ARM/smart_fisher.uvprojx)，选择 `smart_fisher` 目标，执行 `Project → Rebuild all target files`。编译成功后可在 `smart_system/MDK-ARM/smart_fisher/` 找到 `smart_fisher.hex`。
+3. 通过 SWD 连接 ST-Link，在 Keil 中选择 `ST-Link Debugger` 和 `SW` 接口，执行 `Flash → Download`，随后复位开发板。
+4. 核对 OLED 上的日期和时间，在主界面短按 `K1`。确认舵机能顺畅摆动并回到中位，再装入少量饲料测试单次出料量。
 
-### 编译与烧录
+### 首次校时
 
-1. 按 [硬件说明](docs/HARDWARE.md) 连接 OLED、DS1302、SG90、水位传感器、灯具与按键。
-2. 打开 [`smart_system/MDK-ARM/smart_fisher.uvprojx`](smart_system/MDK-ARM/smart_fisher.uvprojx)，选择 `smart_fisher` 目标。
-3. 执行 **Rebuild all target files**。
-4. 配置 ST-Link / SWD，执行 **Flash → Download** 后复位开发板。
-5. 核对 OLED 时间 → 短按 `K1` 验证喂食动作 → 进入菜单设置运行时段。
+启动时，固件会保留 DS1302 的有效时间。检测到停振、读取失败或时间无效时，固件会尝试写入编译时间。按键菜单用于设置运行计划，校时需通过固件完成。
 
-编译器版本、烧录设置与 RTC 校时方法详见 [编译与使用指南](docs/BUILD_AND_USAGE.md)。
+如需用电脑时间近似校时，将 [`app_internal.h`](smart_system/User/app_internal.h) 中的 `APP_RTC_SYNC_FROM_BUILD_AT_BOOT` 临时设为 `1U`，完整重编译、烧录并启动一次。随后改回 `0U`，重新编译并烧录，避免每次复位都回到编译时刻。
 
-生成的 HEX 位于 `smart_system/MDK-ARM/smart_fisher/smart_fisher.hex`，由本地构建产生，不随源码提交。
+## 日常操作
 
-## 默认参数
+上电时优先加载 Flash 中保存的有效配置。首次运行或配置校验失败时，固件采用 [`app_controller.c`](smart_system/User/app_controller.c) 中的默认值。
 
-下表对应 [`app_controller.c`](smart_system/User/app_controller.c) 中的初始配置。**Flash 中已有有效配置时，优先使用保存值。**
+| 项目 | 默认设置 | 调整范围与行为 |
+| --- | --- | --- |
+| 自动喂食 | 每天 08:30、18:30 | 每天 1～3 个时点，启用第三个时点时预设为 21:00 |
+| 单次投喂量 | 舵机摆动 2 次 | 每次 1～5 次，手动和定时喂食共用此设置 |
+| 鱼缸灯 | 08:00–22:00 | TIM3 输出 PWM，开启时占空比为 90% |
+| 植物补光灯 | 09:00–17:00 | GPIO 独立控制开关 |
 
-| 项目 | 默认值 |
-| :--- | :--- |
-| 鱼缸灯开启时段 | 08:00 ～ 22:00 |
-| 补光灯开启时段 | 09:00 ～ 17:00 |
-| 每日喂食次数 | 2 次 |
-| 喂食时间 | 08:30、18:30（第三时点预设 21:00，默认未启用） |
-| 每次喂食摆动次数 | 2 次 |
+两路灯都支持跨午夜运行。例如，将开启时间设为 22:00、关闭时间设为 06:00，灯会亮到次日清晨。将同一路灯的开关时间设为相同值即可全天关闭。
 
-### 水位判定
-
-使用平滑后的 ADC 数值判断（默认按「水位升高、读数增大」）：
-
-| 平滑后读数 | 状态 | 指示灯 |
-| :--- | :--- | :--- |
-| `< 1200` | DRY 干燥 | 红 |
-| `1200 ～ 1799` | LOW 低水位 | 绿 |
-| `1800 ～ 1999` | MID 中水位 | 黄 |
-| `≥ 2000` | HIGH 高水位 | 红 |
-
-阈值需按实际传感器标定，详见 [水位检测与标定](docs/HARDWARE.md#水位检测与标定)。
-
-## 按键操作
+### 按键与保存
 
 | 按键 | 主界面 | 设置菜单 |
-| :--- | :--- | :--- |
-| **K0 / KEY0** | 进入鱼缸灯设置 | 鱼缸灯 → 补光灯 → 喂食 → 保存并退出 |
-| **K1 / KEY1** | 手动喂食一次 | 当前值增加（支持长按连发） |
-| **K2 / KEY2** | — | 当前值减少（支持长按连发） |
-| **K3 / KEY3** | — | 选择上一个字段 |
-| **K4 / KEY4** | — | 选择下一个字段 |
+| --- | --- | --- |
+| `K0` | 进入鱼缸灯设置 | 依次切换到补光灯、喂食设置，再按一次保存并退出 |
+| `K1` | 手动喂食一次 | 增加当前值，长按连续增加 |
+| `K2` | — | 减少当前值，长按连续减少 |
+| `K3` / `K4` | — | 选择上一个或下一个字段，小时和分钟可分别调整 |
 
-设置修改会立即影响运行参数，但**只有按 `K0` 从最后一页退出后才写入 Flash**。
+修改后的参数会立即参与调度。要让设置在断电后保留，请在喂食设置页按 `K0` 返回主界面。
 
-## 引脚速查
+### 定时喂食注意事项
 
-| 功能 | 引脚 | 功能 | 引脚 |
-| :--- | :--- | :--- | :--- |
-| OLED SCL | `PB8` | 水位传感器 AO | `PA5` (ADC1_IN5) |
-| OLED SDA | `PB9` | SG90 信号 | `PA8` (TIM1_CH1) |
-| DS1302 CE / CLK / DAT | `PB12` / `PB13` / `PB14` | 鱼缸灯 | `PB1` (TIM3_CH4) |
-| 红 / 黄 / 绿指示灯 | `PA6` / `PA7` / `PB0` | 补光灯 | `PB6` (GPIO) |
-| K0 / K1 / K2 / K3 / K4 | `PA0` / `PA2` / `PA4` / `PB11` / `PC14` | SWDIO / SWCLK | `PA13` / `PA14` |
+固件按小时和分钟匹配计划，错过的时点不会补喂。当天的触发记录保存在 RAM 中，若在计划触发的同一分钟内复位，可能再次投喂。请错开各个喂食时点，舵机忙时收到的新请求会被忽略。
 
-完整接线、供电注意事项与外设配置见 [硬件说明](docs/HARDWARE.md)。
+OLED 上的“喂食 x/y”表示当天已触发的计划数和计划总数。手动喂食不计入该数字。
 
-## 目录结构
+## 接线与标定
 
-```text
-.
-├── README.md
-├── LICENSE                          # 原创代码与说明文档的 MIT 许可证
-├── THIRD_PARTY_NOTICES.md           # 第三方组件来源与许可说明
-├── docs/                            # 硬件、编译使用、上传指南与展示图片
-├── PCB/                             # 原理图 PDF、PCB 层图和 3D 截图
-├── PCB图片/                         # 另存的 PCB 截图
-├── smart_system/                    # STM32 固件工程
-│   ├── Core/                        # 主程序、时钟、中断与外设初始化
-│   ├── Drivers/                     # STM32 HAL 和 CMSIS
-│   ├── Hardware/                    # DS1302、OLED 驱动及字模
-│   ├── User/                        # 应用逻辑
-│   ├── MDK-ARM/                     # Keil 工程与启动文件
-│   └── smart_fisher.ioc             # STM32CubeMX 配置
-├── repot.md                         # 硬件移植记录
-├── plant-lighting-plan.md           # 早期开发计划
-└── *.eprj / *.epro / *.zip / *.pdf  # EDA 工程、Gerber 和课设资料
-```
+| 模块 | STM32 引脚 | 接口说明 |
+| --- | --- | --- |
+| OLED | `PB8` / `PB9` | SCL / SDA，软件 I²C，上拉至 3.3 V |
+| DS1302 | `PB12` / `PB13` / `PB14` | CE / CLK / DAT |
+| SG90 | `PA8` | TIM1_CH1，舵机控制信号 |
+| 鱼缸灯 / 补光灯 | `PB1` / `PB6` | TIM3_CH4 / GPIO |
+| 水位传感器 | `PA5` | ADC1_IN5，模拟输入电压应在 0～VDDA 范围内 |
+| 红 / 黄 / 绿指示灯 | `PA6` / `PA7` / `PB0` | TIM3_CH1 / CH2 / CH3 |
+| K0 / K1 / K2 / K3 / K4 | `PA0` / `PA2` / `PA4` / `PB11` / `PC14` | 五个独立按键 |
+| SWDIO / SWCLK | `PA13` / `PA14` | ST-Link 下载与调试 |
 
-## 应用模块
+### 水位标定
 
-| 文件 | 职责 |
-| :--- | :--- |
-| [`app_controller.c`](smart_system/User/app_controller.c) | 应用初始化和主循环任务组织 |
-| [`app_menu.c`](smart_system/User/app_menu.c) | 按键消抖、长按、设置菜单与 OLED 界面 |
-| [`app_schedule.c`](smart_system/User/app_schedule.c) | 灯光时间窗、每日喂食触发与 RTC 初始化 |
-| [`app_device.c`](smart_system/User/app_device.c) | 舵机状态机、灯光输出、水位采样及指示 |
-| [`app_storage.c`](smart_system/User/app_storage.c) | 参数范围检查、Flash 存取和校验 |
-| [`app_time.c`](smart_system/User/app_time.c) | 编译时间解析、时间窗与日期计算 |
-| [`app_internal.h`](smart_system/User/app_internal.h) | 参数结构、共享状态与可调宏定义 |
+固件对 ADC 读数做平滑处理，默认水位越高，读数越大。OLED 显示相对水位，读数从 1200 到 2000 线性映射为 0% 到 100%，超出范围时显示对应端点值。
 
-程序采用裸机主循环：按键与舵机状态机随循环处理，水位采样、RTC 读取、计划调度和界面刷新约每 **200 ms** 执行一次。
+| 平滑后的 ADC 读数 | 水位状态 | 指示灯 |
+| --- | --- | --- |
+| 小于 1200 | 干燥 | 红 |
+| 1200～1799 | 低水位 | 绿 |
+| 1800～1999 | 中水位 | 黄 |
+| 2000 及以上 | 高水位 | 红 |
 
-## 文档
+干燥和高水位都会亮红灯，可结合 OLED 百分比区分。更换传感器后，先记录干燥和各目标水位下的稳定读数，再调整 [`app_internal.h`](smart_system/User/app_internal.h) 中的 `APP_WATER_ADC_*` 阈值和百分比上下限。
 
-| 文档 | 内容 |
-| :--- | :--- |
-| [硬件说明](docs/HARDWARE.md) | 模块清单、引脚分配、供电、ADC 标定及 PCB 资料 |
-| [编译与使用指南](docs/BUILD_AND_USAGE.md) | 环境版本、烧录、菜单、RTC、Flash 与实现边界 |
-| [GitHub 上传指南](docs/GITHUB_UPLOAD.md) | 建仓、首次提交、推送和后续更新 |
-| [第三方说明](THIRD_PARTY_NOTICES.md) | HAL、CMSIS、OLED 等组件的来源与许可 |
+## 固件结构
 
-## 已知限制
+[主程序](smart_system/Core/Src/main.c)完成外设初始化后，在裸机主循环中调用 [`AppController_Task()`](smart_system/User/app_controller.c)。按键和舵机状态随主循环更新，约每 200 ms 采样一次水位、读取时钟、检查计划并刷新显示。
 
-- 喂食逻辑按时点匹配，**不补执行错过的计划**；每日触发记录仅保存在 RAM 中，复位后清空。
-- Flash 参数占用芯片**最后一页**，扩展固件时需检查链接区间。
-- 菜单仅提供照明与喂食计划设置，不提供水位阈值编辑与 RTC 校时。
+| 源码入口 | 职责 |
+| --- | --- |
+| [`app_menu.c`](smart_system/User/app_menu.c) | 按键消抖、长按连发、设置菜单和 OLED 显示 |
+| [`app_schedule.c`](smart_system/User/app_schedule.c) · [`app_time.c`](smart_system/User/app_time.c) | RTC 初始化、时间计算、灯光时段与每日投喂调度 |
+| [`app_device.c`](smart_system/User/app_device.c) | 舵机状态机、灯光输出、水位采样与指示灯 |
+| [`app_storage.c`](smart_system/User/app_storage.c) | 参数范围检查、Flash 读写与校验 |
+| [`Hardware/`](smart_system/Hardware/) · [`smart_fisher.ioc`](smart_system/smart_fisher.ioc) | OLED、DS1302 驱动与 STM32CubeMX 外设配置 |
 
-具体行为与复现检查步骤见 [编译与使用指南](docs/BUILD_AND_USAGE.md)。
+配置占用片内 Flash 的最后一页。对于 64 KB 的芯片，地址范围为 `0x0800FC00–0x0800FFFF`。目前 Keil 工程的链接范围包含该页，扩展固件时应预留这段空间并检查 MAP 文件。整片擦除会清空用户设置。
 
-## 许可证与致谢
+## 许可证
 
-项目原创代码与说明文档采用 [MIT License](LICENSE)。
-
-STM32 HAL、CMSIS、江协科技 OLED 驱动，以及课程题目、EDA 工程中的第三方素材等，保留各自的版权与许可，不由本项目统一改为 MIT。详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
-
-感谢 STMicroelectronics、Arm 和江协科技提供的基础库、驱动与学习资料。
-
----
-
-<div align="center">
-<sub>电子技术课程设计 · STM32F103C8T6 · Keil MDK 5</sub>
-</div>
+原创代码和说明文档采用 [MIT 许可证](LICENSE)。STM32 HAL、CMSIS、江协科技 OLED 驱动等第三方组件的来源和许可见 [第三方声明](THIRD_PARTY_NOTICES.md)。
